@@ -34,7 +34,7 @@ Anyone with the group link can **close** a group, for example when a trip is ove
 | `expenses/create-expense-form.tsx`, `expenses/edit-expense-form.tsx`, `edit/edit-group.tsx` | Call the expense and settings mutations → show the closed-group toast instead of an unhandled error. |
 | `src/app/groups/[groupId]/activity/activity-item.tsx` | One sentence per `ActivityType` → add "Group closed/reopened by …". |
 | `messages/en-US.json` | English text; other locales fall back to it → new strings. |
-| `src/lib/close-group.test.ts` (new) | Jest unit tests with their own Prisma mock (`src/lib/api.test.ts` stays as is). |
+| `src/lib/close-group.test.ts`, `src/trpc/routers/groups/close-group.procedure.test.ts` (new) | Jest unit tests for the data layer and for the tRPC procedures, each with its own Prisma mock (`src/lib/api.test.ts` stays as is). |
 | `src/scripts/seed-demo.ts` (new), `package.json` | Idempotent `npm run seed:demo`, which `.devcontainer/post-create.sh` runs under `set -e`, so it must never fail on a second run. |
 
 `get.procedure.ts` and `getDetails.procedure.ts` need no change: `getGroup()` returns every column, so `closedAt` reaches the client automatically.
@@ -107,3 +107,17 @@ Before coding, this plan and the three diagrams were reviewed by a different mod
 - The plan was trimmed.
 
 Not applied: the reviewer said no procedure uses a 64-character bound, but `groups.list` and `groups.expenses.list` do. Its suggestion to move the button into the tab row was not taken either, because the title row has more room on phones.
+
+## 6. Test results
+
+Run on 2026-12-10 in the development Codespace (Node 24.22.3, PostgreSQL 17) on branch `feature/aalkatab-final`. Unit tests are in [`src/lib/close-group.test.ts`](../../src/lib/close-group.test.ts) (data layer, 11 tests) and [`src/trpc/routers/groups/close-group.procedure.test.ts`](../../src/trpc/routers/groups/close-group.procedure.test.ts) (tRPC procedures, 6 tests). Jest runs every test in two time-zone projects. Manual checks used the app at port 3000 and `/groups/final-demo`.
+
+| Requirement | Test | Result |
+| --- | --- | --- |
+| FR-01 Close a group | Unit: "FR-01: closes an open group with one conditional update and logs CLOSE_GROUP"; procedure: "FR-01: returns the closing date of the group". Manual: **Close group** → confirm → `groups.close` 200, **Closed** banner with today's date, button reads **Reopen group**, Activity tab shows "Group closed by Alex". | Pass |
+| FR-02 Server rejects changes while closed | Unit: `createExpense`, `updateExpense`, `deleteExpense` and `updateGroup` throw `GroupClosedError` and call no Prisma write; `deleteExpense` only finds and deletes inside the named group. Procedure: `groups.expenses.create`, `groups.expenses.delete` and `groups.update` answer `FORBIDDEN`. Manual: in the closed demo group, create, save, delete and Settings → Save each returned HTTP 403 and showed the "This group is closed" toast. A direct `curl` to `groups.expenses.create`/`.delete` returned 403. Row counts were unchanged afterwards. | Pass |
+| FR-03 Reopen a group | Unit: "FR-03: reopens a closed group and logs REOPEN_GROUP". Manual: **Reopen group** → `groups.reopen` 200, banner gone, then a new expense "Snacks" ($12) was created (200) and listed. | Pass |
+| FR-04 Validation and idempotency | Procedure: empty and 65-character `groupId` → `BAD_REQUEST`, unknown group → `NOT_FOUND`. Unit: closing a closed group changes nothing and logs no activity; an unknown group returns `null`. Manual `curl`: 400, 400, 404. | Pass |
+| FR-05 No recurring expenses while closed | Unit: the recurring query filters `currentFrameExpense: { group: { closedAt: null } }`. Live check on a throwaway group with a daily recurrence two days overdue: while closed, `groups.expenses.list` created nothing (1 expense); after reopening it created the 2 missed occurrences (3 expenses). | Pass |
+| NFR-01 Existing features still work | `npm test`: **46 suites, 544 tests passed** (the 510 existing tests plus 17 new tests × 2 projects). `npm run check-types` passed. `npm run lint`: 0 errors, 21 warnings, the same as before the change. `npm run check-formatting` passed. Unit: `createExpense` still creates expenses in an open group. | Pass |
+| Demo data (`seed:demo`) | `npm run seed:demo` run twice: both runs exit 0 and leave the same rows (1 closed group, 3 participants, 5 expenses, 13 splits, 6 activities). | Pass |
