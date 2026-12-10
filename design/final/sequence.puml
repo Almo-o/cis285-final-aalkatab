@@ -1,0 +1,94 @@
+@startuml sequence
+' Sequence diagram of the Close group feature (F1): UI -> tRPC -> Prisma.
+title Close group (F1) - close, rejected expense, reopen
+
+skinparam shadowing false
+skinparam defaultFontSize 12
+skinparam sequenceMessageAlign left
+autonumber
+
+actor User as user
+participant "CloseGroupButton\nclose-group-button.tsx" as button
+participant "CreateExpenseForm\ncreate-expense-form.tsx" as form
+participant "tRPC client\nsrc/trpc/client.tsx" as client
+participant "groups.close / groups.reopen\nclose.procedure.ts\nreopen.procedure.ts" as closeProc
+participant "groups.expenses.create\nexpenses/create.procedure.ts" as createProc
+participant "src/lib/api.ts" as api
+participant "Prisma client\nsrc/lib/prisma.ts" as prisma
+database "PostgreSQL" as db
+
+== Close the group ==
+user -> button : click "Close group",\nthen confirm in the dialog
+button -> client : groups.close.mutateAsync(\n{ groupId, participantId })
+client -> closeProc : POST /api/trpc/groups.close
+closeProc -> closeProc : zod: groupId string(1..64),\nparticipantId optional
+alt input invalid (e.g. empty groupId)
+  closeProc --> client : TRPCError BAD_REQUEST (400)
+else input valid
+  closeProc -> api : closeGroup(groupId, participantId)
+  api -> prisma : group.updateMany({ where: { id, closedAt: null },\ndata: { closedAt: now } })
+  prisma -> db : UPDATE "Group" SET "closedAt" = now()\nWHERE id = $1 AND "closedAt" IS NULL
+  db --> prisma : count
+  opt count = 1 (the group was open)
+    api -> prisma : activity.create(CLOSE_GROUP)
+    prisma -> db : INSERT INTO "Activity"
+  end
+  api -> prisma : group.findUnique({ id })
+  prisma -> db : SELECT ... FROM "Group"
+  prisma --> api : group (or null)
+  api --> closeProc : group (or null)
+  alt group is null
+    closeProc --> client : TRPCError NOT_FOUND (404)
+  else group exists (closed now, or already closed)
+    closeProc --> client : { closedAt }
+    client --> button : success
+    button -> client : utils.groups.invalidate()\n(refetch groups.get)
+    client --> user : "Closed" banner (closed-group-notice.tsx);\nbutton now reads "Reopen group"
+  end
+end
+
+== Try to add an expense while the group is closed ==
+user -> form : fill in the expense form, click Create
+form -> form : zodResolver(expenseFormSchema)\n(client-side validation)
+form -> client : groups.expenses.create.mutateAsync(...)
+client -> createProc : POST /api/trpc/groups.expenses.create
+createProc -> createProc : zod: expenseFormSchema (server-side)
+createProc -> api : createExpense(values, groupId, ...)
+api -> prisma : group.findUnique({ id, include participants })
+prisma -> db : SELECT ... FROM "Group"
+prisma --> api : group with closedAt set
+api -> api : assertGroupIsOpen(group)\nthrows GroupClosedError\n(before logActivity and before any write)
+api --> createProc : GroupClosedError
+createProc --> client : TRPCError FORBIDDEN (403)
+client --> form : TRPCClientError (data.code = FORBIDDEN)
+form --> user : toast "This group is closed"\n(no Expense or Activity row is written)
+note over api, db
+  Editing (groups.expenses.update), deleting (groups.expenses.delete)
+  and saving the group settings (groups.update) follow the same path
+  and are rejected the same way.
+end note
+
+== Reopen the group ==
+user -> button : click "Reopen group"
+button -> client : groups.reopen.mutateAsync({ groupId, participantId })
+client -> closeProc : POST /api/trpc/groups.reopen
+closeProc -> closeProc : zod: same input as groups.close
+closeProc -> api : reopenGroup(groupId, participantId)
+api -> prisma : group.updateMany({ where: { id, closedAt: { not: null } },\ndata: { closedAt: null } })
+prisma -> db : UPDATE "Group" SET "closedAt" = NULL\nWHERE id = $1 AND "closedAt" IS NOT NULL
+db --> prisma : count
+opt count = 1 (the group was closed)
+  api -> prisma : activity.create(REOPEN_GROUP)
+  prisma -> db : INSERT INTO "Activity"
+end
+api -> prisma : group.findUnique({ id })
+prisma --> api : group (or null)
+api --> closeProc : group (or null)
+alt group is null
+  closeProc --> client : TRPCError NOT_FOUND (404)
+else group exists
+  closeProc --> client : { closedAt: null }
+  client --> user : "Closed" banner disappears;\nexpenses can be changed again
+end
+
+@enduml
