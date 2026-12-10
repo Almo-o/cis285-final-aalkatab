@@ -1,6 +1,7 @@
 import { updateExpense } from '@/lib/api'
 import { expenseFormSchema } from '@/lib/schemas'
 import { baseProcedure } from '@/trpc/init'
+import { rethrowGroupClosedAsForbidden } from '@/trpc/routers/groups/group-closed-error'
 import { z } from 'zod'
 
 export const updateGroupExpenseProcedure = baseProcedure
@@ -21,7 +22,7 @@ export const updateGroupExpenseProcedure = baseProcedure
         expenseId,
         expenseFormValues,
         participantId,
-      )
+      ).catch(rethrowGroupClosedAsForbidden)
       return { expenseId: expense.id }
     },
   )
