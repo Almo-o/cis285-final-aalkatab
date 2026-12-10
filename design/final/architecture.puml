@@ -1,0 +1,88 @@
+@startuml architecture
+' Component diagram of the EXISTING Spliit system (before the Close group
+' feature), reverse-engineered from src/app, src/components, src/trpc, src/lib
+' and prisma/ in this repository. Solid arrows = calls / requests,
+' dashed arrows = "uses" (configuration, translations).
+title Spliit - existing architecture (component view)
+
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam packageStyle rectangle
+skinparam defaultFontSize 12
+skinparam nodesep 40
+skinparam ranksep 50
+
+actor "User" as user
+
+node "Browser" {
+  component "Client components\n(src/app/groups/[groupId]/**:\nlayout.client.tsx, group-header.tsx,\nexpenses/page.client.tsx, expense-list.tsx,\ncreate-expense-form.tsx, edit-expense-form.tsx,\nexpense-form.tsx, edit/edit-group.tsx,\nbalances, stats, activity, information)" as client
+  component "Shared UI components\n(src/components: group-form.tsx,\ndelete-group-button.tsx, ...;\nsrc/components/ui: shadcn/ui)" as ui
+  component "tRPC React client\n(src/trpc/client.tsx, query-client.ts:\ncreateTRPCReact + TanStack Query,\nhttpBatchLink, superjson)" as trpcClient
+}
+
+node "Next.js 16 server (Node 24)" {
+  package "src/app (App Router)" {
+    component "Pages and layouts\n(server components: page.tsx,\nlayout.tsx, cached-functions.ts)" as pages
+    component "tRPC HTTP endpoint\n(api/trpc/[trpc]/route.ts:\nfetchRequestHandler)" as trpcRoute
+    component "Other route handlers\n(expenses/export/csv|json,\napi/cron/purge-deleted-groups,\napi/health, api/s3-upload)" as routes
+  }
+
+  component "Server actions ('use server')\n(src/components/expense-form-actions.tsx,\nsrc/app/groups/[groupId]/expenses/\ncreate-from-receipt-button-actions.ts)" as actions
+
+  package "src/trpc (API layer)" {
+    component "routers/_app.ts\nappRouter = { groups, categories }\n(built with init.ts: initTRPC +\nsuperjson, baseProcedure)" as appRouter
+    component "routers/groups/*.procedure.ts\nget, getDetails, list, create, update,\ndelete, restore; sub-routers\nexpenses (list, get, create, update, delete),\nbalances, stats, activities" as groupsRouter
+    component "routers/categories/\nlist.procedure.ts" as categoriesRouter
+  }
+
+  package "src/lib (shared logic)" {
+    component "schemas.ts\n(zod: groupFormSchema,\nexpenseFormSchema)" as schemas
+    component "api.ts\n(data access: groups, expenses,\nactivity log, recurring expenses)" as api
+    component "balances.ts, totals.ts, shares.ts,\nrecurrence.ts, monthly-spending.ts,\ncurrency.ts, utils.ts" as helpers
+    component "featureFlags.ts, env.ts" as flags
+    component "group-deletion.ts, health.ts" as maintenance
+    component "prisma.ts\n(PrismaClient + PrismaPg adapter)" as prismaTs
+  }
+
+  component "next-intl\n(src/i18n/request.ts,\nmessages/*.json)" as i18n
+  component "Generated Prisma client\n(src/generated/prisma, from\nprisma/schema.prisma;\nprisma/migrations)" as prismaClient
+}
+
+database "PostgreSQL 17\n(db container, port 5432)" as db
+cloud "Optional external services\n(S3 storage, OpenAI)" as ext
+
+user --> client : interacts
+client --> ui : composes
+client --> trpcClient : trpc.*.useQuery /\nuseMutation
+client --> schemas : zodResolver\n(client-side validation)
+client --> pages : HTTP GET /groups/...\n(server-rendered page)
+trpcClient --> trpcRoute : HTTP GET/POST /api/trpc/*\n(batched, superjson)
+
+pages ..> i18n : translations
+pages --> api : getGroup (metadata)
+pages ..> flags : runtime flags
+
+trpcRoute --> appRouter : dispatches call
+appRouter --> groupsRouter
+appRouter --> categoriesRouter
+groupsRouter --> schemas : .input() validation\n(zod, server side)
+groupsRouter --> api : calls
+groupsRouter --> helpers : balances, stats
+groupsRouter ..> flags : group deletion flag
+categoriesRouter --> api : getCategories
+
+client --> actions : category / receipt\nextraction (optional)
+routes --> prismaTs : export queries
+routes --> api : randomId (s3-upload)
+routes --> maintenance : purge, health
+routes --> ext : S3
+actions --> api : getCategories
+actions --> ext : OpenAI
+
+api --> helpers : recurrence rules
+api --> prismaTs : prisma.*
+maintenance --> prismaTs
+prismaTs --> prismaClient
+prismaClient --> db : SQL via pg\n(driver adapter)
+
+@enduml
