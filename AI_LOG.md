@@ -62,3 +62,9 @@ Almoatasam A. (`aalkatab`)
   - `seed:demo` was run twice.
 
   Results are in `docs/final/feature-plan.md` §6.
+- **Fresh Codespace check.** After the merge, a brand-new Codespace on `main`, with no manual steps:
+  - applied the migration and ran `seed:demo`;
+  - started the app and showed the feature at `/groups/final-demo`;
+  - passed `npm test` (544 tests) and `npm run check-types`.
+
+  Its first page load returned HTTP 502 until port 3000 was re-forwarded, the issue in the starter README's Troubleshooting table. The README section now points to that fix (PR #2).
