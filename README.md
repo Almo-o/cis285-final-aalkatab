@@ -11,7 +11,7 @@ Closing and reopening are logged in the Activity tab.
 **How to try it**
 
 1. Create a Codespace on `main` (**Code → Codespaces → Create codespace on main**) and wait for setup to finish, about 5–10 minutes. Setup also runs `npm run seed:demo`, which creates the demo group.
-2. Open port **3000** from the **Ports** tab and go to **`/groups/final-demo`** ("Weekend Trip (Final Demo)"). If Spliit asks "Who are you?", pick any participant. The group starts closed: you see the **Closed** banner and a **Reopen group** button.
+2. Open port **3000** from the **Ports** tab and go to **`/groups/final-demo`** ("Weekend Trip (Final Demo)"). If Spliit asks "Who are you?", pick any participant. The group starts closed: you see the **Closed** banner and a **Reopen group** button. If the page shows **HTTP 502**, re-forward port 3000 as described in the Troubleshooting table below.
 3. Try to add an expense (**+**), or open an expense and click **Save** or **Delete**. The server refuses with HTTP 403, a "This group is closed" message appears, and nothing changes.
 4. Click **Reopen group**. The banner disappears, and expenses can be added and edited again. Click **Close group** and confirm to close it again. The **Activity** tab shows who closed and reopened the group.
 5. `npm run seed:demo` resets the demo group at any time. `npm test` and `npm run check-types` run the checks.
