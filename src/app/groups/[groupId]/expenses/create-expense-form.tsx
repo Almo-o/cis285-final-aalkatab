@@ -5,6 +5,7 @@ import { randomId } from '@/lib/random'
 import { trpc } from '@/trpc/client'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
+import { useGroupClosedErrorHandler } from '../closed-group-notice'
 import { ExpenseForm } from './expense-form'
 
 export function CreateExpenseForm({
@@ -31,6 +32,7 @@ export function CreateExpenseForm({
 
   const utils = trpc.useUtils()
   const router = useRouter()
+  const handleGroupClosedError = useGroupClosedErrorHandler()
 
   if (!group || !categories) return null
 
@@ -52,6 +54,7 @@ export function CreateExpenseForm({
           // been lost; retrying with the same id would then collide with it
           // rather than create anything.
           setExpenseId(randomId())
+          if (handleGroupClosedError(error)) return
           throw error
         }
         utils.groups.expenses.invalidate()

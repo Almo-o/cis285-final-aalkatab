@@ -3,6 +3,7 @@
 import { GroupForm } from '@/components/group-form'
 import { RuntimeFeatureFlags } from '@/lib/featureFlags'
 import { trpc } from '@/trpc/client'
+import { useGroupClosedErrorHandler } from '../closed-group-notice'
 import { useCurrentGroup } from '../current-group-context'
 
 export const EditGroup = ({
@@ -14,6 +15,7 @@ export const EditGroup = ({
   const { data, isLoading } = trpc.groups.getDetails.useQuery({ groupId })
   const { mutateAsync } = trpc.groups.update.useMutation()
   const utils = trpc.useUtils()
+  const handleGroupClosedError = useGroupClosedErrorHandler()
 
   if (isLoading) return <></>
 
@@ -21,7 +23,12 @@ export const EditGroup = ({
     <GroupForm
       group={data?.group}
       onSubmit={async (groupFormValues, participantId) => {
-        await mutateAsync({ groupId, participantId, groupFormValues })
+        try {
+          await mutateAsync({ groupId, participantId, groupFormValues })
+        } catch (error) {
+          if (handleGroupClosedError(error)) return
+          throw error
+        }
         await utils.groups.invalidate()
       }}
       protectedParticipantIds={data?.participantsWithExpenses}
