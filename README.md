@@ -1,3 +1,27 @@
+# CIS 285 Final Project
+
+**Student:** Almoatasam A. (`aalkatab`)
+
+**Feature:** F1, **Close a group**. A **Close group / Reopen group** button in the group header. While a group is closed:
+- the server rejects new, edited or deleted expenses, and changes to the group settings, with HTTP 403;
+- every page of the group shows a **Closed** banner.
+
+Closing and reopening are logged in the Activity tab.
+
+**How to try it**
+
+1. Create a Codespace on `main` (**Code → Codespaces → Create codespace on main**) and wait for setup to finish, about 5–10 minutes. Setup also runs `npm run seed:demo`, which creates the demo group.
+2. Open port **3000** from the **Ports** tab and go to **`/groups/final-demo`** ("Weekend Trip (Final Demo)"). If Spliit asks "Who are you?", pick any participant. The group starts closed: you see the **Closed** banner and a **Reopen group** button.
+3. Try to add an expense (**+**), or open an expense and click **Save** or **Delete**. The server refuses with HTTP 403, a "This group is closed" message appears, and nothing changes.
+4. Click **Reopen group**. The banner disappears, and expenses can be added and edited again. Click **Close group** and confirm to close it again. The **Activity** tab shows who closed and reopened the group.
+5. `npm run seed:demo` resets the demo group at any time. `npm test` and `npm run check-types` run the checks.
+
+**Links:** [Feature plan](docs/final/feature-plan.md) (with test results) · [Diagrams](design/final/) · [AI log](AI_LOG.md) · [Pull request #1](https://github.com/Almo-o/cis285-final-aalkatab/pull/1)
+
+**Credit:** Built on [Spliit](https://github.com/spliit-app/spliit) by Sebastien Castiel and contributors (MIT License, see [LICENSE](LICENSE)), through the CIS 285 starter template [zxu2001/splitit](https://github.com/zxu2001/splitit).
+
+---
+
 # CIS 285 Final Project Starter (Spliit)
 
 This repository is the **starter template** for the CIS 285 Software Engineering Tools final project at the University of Michigan–Dearborn. It contains [Spliit](https://github.com/spliit-app/spliit) (MIT License, by Sebastien Castiel and contributors), copied from upstream commit [`f293974`](https://github.com/spliit-app/spliit/commit/f293974bb3f0da063c1ced76a4abeb48eddee1e3) (Nov 12, 2026), plus a dev container set up for GitHub Codespaces.
